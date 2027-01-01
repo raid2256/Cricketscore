@@ -1,0 +1,689 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Backyard Cricket Scorer</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <span>🏏</span> Backyard Cricket Scorer
+  </div>
+  <nav>
+    <button class="nav-btn active" data-view="setup" onclick="switchView('setup')">Teams &amp; Setup</button>
+    <button class="nav-btn" data-view="live" onclick="switchView('live')">Live Match</button>
+    <button class="nav-btn" data-view="history" onclick="switchView('history')">Match History</button>
+    <button class="nav-btn" data-view="stats" onclick="switchView('stats')">Career Stats</button>
+    <button class="nav-btn" data-view="backup" onclick="switchView('backup')">Backup &amp; Restore</button>
+  </nav>
+</header>
+
+<main>
+  <!-- VIEW 1: TEAMS & MATCH SETUP -->
+  <section id="view-setup" class="view active">
+    <div class="card">
+      <div class="card-title">
+        <span>Match Configuration</span>
+        <span id="active-match-warning" class="badge badge-green" style="display:none;">Match Currently In Progress</span>
+      </div>
+      <div class="grid-3">
+        <div class="form-group">
+          <label for="setup-bat-first">Batting First</label>
+          <select id="setup-bat-first">
+            <option value="0">Team 1</option>
+            <option value="1">Team 2</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="setup-overs">Overs Per Innings</label>
+          <input type="number" id="setup-overs" min="1" max="50" value="10">
+        </div>
+        <div class="form-group">
+          <label for="setup-max-wickets">Max Wickets Per Side</label>
+          <input type="number" id="setup-max-wickets" min="1" max="20" value="10">
+        </div>
+        <div class="form-group">
+          <label for="setup-max-overs-bowler">Max Overs Per Bowler (0 = No Limit)</label>
+          <input type="number" id="setup-max-overs-bowler" min="0" max="50" value="0">
+        </div>
+      </div>
+      <div style="display:flex; gap:0.75rem; flex-wrap:wrap; margin-top:0.5rem;">
+        <button class="btn btn-primary" onclick="initiateNewMatch()">Start New Match</button>
+        <button id="resume-match-btn" class="btn btn-secondary" style="display:none;" onclick="switchView('live')">Resume Current Match</button>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <!-- Team 0 -->
+      <div class="card">
+        <div class="card-title">
+          <span>Team 1 Roster (<span id="team0-count">11</span>)</span>
+          <button class="btn btn-sm" onclick="resetDefaultTeams()">Reset Defaults</button>
+        </div>
+        <div class="form-group">
+          <label for="team0-name">Team Name</label>
+          <input type="text" id="team0-name" onchange="renameTeam(0, this.value)">
+        </div>
+        <ul class="player-list" id="team0-list"></ul>
+        <div class="add-player-row">
+          <input type="text" id="team0-new-player" placeholder="Add player name..." onkeydown="if(event.key==='Enter') addPlayer(0)">
+          <button class="btn btn-primary" onclick="addPlayer(0)">Add</button>
+        </div>
+      </div>
+
+      <!-- Team 1 -->
+      <div class="card">
+        <div class="card-title">
+          <span>Team 2 Roster (<span id="team1-count">11</span>)</span>
+        </div>
+        <div class="form-group">
+          <label for="team1-name">Team Name</label>
+          <input type="text" id="team1-name" onchange="renameTeam(1, this.value)">
+        </div>
+        <ul class="player-list" id="team1-list"></ul>
+        <div class="add-player-row">
+          <input type="text" id="team1-new-player" placeholder="Add player name..." onkeydown="if(event.key==='Enter') addPlayer(1)">
+          <button class="btn btn-primary" onclick="addPlayer(1)">Add</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- VIEW 2: LIVE MATCH SCORING -->
+  <section id="view-live" class="view">
+    <div id="no-live-match" class="card" style="text-align:center; padding:3rem 1rem;">
+      <h2 style="margin-bottom:0.5rem;">No Active Match</h2>
+      <p style="color:var(--text-muted); margin-bottom:1.25rem;">Configure your teams, overs, and wickets in Setup to start scoring.</p>
+      <button class="btn btn-primary" onclick="switchView('setup')">Go to Match Setup</button>
+    </div>
+
+    <div id="live-match-container" style="display:none;">
+      <!-- Scoreboard Header + Live WinViz Bar -->
+      <div class="scoreboard-banner">
+        <div>
+          <div style="font-size:0.95rem; color:var(--text-muted); font-weight:600;" id="live-innings-label">1st Innings</div>
+          <div style="font-size:1.4rem; font-weight:800;" id="live-batting-team">Team Name</div>
+          <div class="main-score">
+            <span id="live-runs">0</span>/<span id="live-wickets">0</span>
+            <span class="overs-badge">(<span id="live-overs">0.0</span> / <span id="live-max-overs">10</span> ov)</span>
+          </div>
+          <div style="font-size:0.85rem; color:var(--text-muted); margin-top:0.35rem;" id="live-crr">CRR: 0.00 | Extras: 0</div>
+        </div>
+        <div id="live-target-box" class="target-info" style="display:none;"></div>
+
+        <!-- LIVE WINVIZ TUG-OF-WAR BAR -->
+        <div class="winviz-live-wrap" id="live-winviz-bar-wrap">
+          <div class="winviz-labels">
+            <span id="winviz-team0-label" style="color:#34d399;">Team 1: 50%</span>
+            <span style="font-size:0.75rem; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.6px;">Live WinViz</span>
+            <span id="winviz-team1-label" style="color:#60a5fa;">Team 2: 50%</span>
+          </div>
+          <div class="winviz-bar">
+            <div id="winviz-seg-0" class="winviz-seg-0" style="width:50%;"></div>
+            <div id="winviz-seg-1" class="winviz-seg-1" style="width:50%;"></div>
+          </div>
+          <div class="winviz-meta">
+            <span id="winviz-par-info">Par: --</span>
+            <span id="winviz-momentum-info">Momentum: Even</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Scoring Controls & Current Over -->
+      <div class="card">
+        <div class="card-title">
+          <span>Ball-by-Ball Scoring</span>
+          <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+            <button class="btn btn-sm" onclick="swapStrikeManual()" title="Manually swap striker & non-striker">⇄ Swap Strike</button>
+            <button class="btn btn-sm btn-warning" id="undo-btn" onclick="undoLastBall()">↩ Undo</button>
+            <button class="btn btn-sm btn-danger" onclick="declareEndInnings()">End Innings</button>
+          </div>
+        </div>
+
+        <div class="keypad-grid">
+          <button class="key-btn" onclick="recordDelivery('run', 0)">0</button>
+          <button class="key-btn" onclick="recordDelivery('run', 1)">1</button>
+          <button class="key-btn" onclick="recordDelivery('run', 2)">2</button>
+          <button class="key-btn" onclick="recordDelivery('run', 3)">3</button>
+          <button class="key-btn key-boundary" onclick="recordDelivery('run', 4)">4</button>
+          <button class="key-btn key-six" onclick="recordDelivery('run', 6)">6</button>
+
+          <button class="key-btn key-extra" onclick="openExtraModal('wide')">Wide</button>
+          <button class="key-btn key-extra" onclick="openExtraModal('noball')">No Ball</button>
+          <button class="key-btn key-extra" onclick="openExtraModal('bye')">Bye</button>
+          <button class="key-btn key-extra" onclick="openExtraModal('legbye')">Leg Bye</button>
+          <button class="key-btn key-wicket" style="grid-column: span 2;" onclick="openWicketModal()">WICKET</button>
+        </div>
+
+        <!-- Bulk Shorthand Input & Keyboard Shortcut Guide -->
+        <div class="bulk-box">
+          <label for="bulk-shorthand-input" style="margin-bottom:0.35rem;">Bulk Shorthand Entry (spaces or commas optional, e.g. <code>1 0 4 W 2 6</code> or <code>0 1 R1 4 0 2</code>)</label>
+          <div class="bulk-row">
+            <input type="text" id="bulk-shorthand-input" placeholder="Type sequence: 0, 1, 2, 3, 4, 6, W, R, R1, R2..." onkeydown="if(event.key==='Enter'){ event.preventDefault(); processBulkShorthand(); }">
+            <button class="btn btn-primary" style="white-space:nowrap;" onclick="processBulkShorthand()">Log Balls</button>
+          </div>
+          <div class="shortcut-hint">
+            <span><strong>Keyboard Shortcuts (outside text boxes):</strong></span>
+            <span><kbd>0</kbd>-<kbd>6</kbd> Runs</span>
+            <span><kbd>W</kbd> Random Wicket (Caught/Bowled/LBW)</span>
+            <span><kbd>R</kbd> Run Out (0)</span>
+            <span><kbd>R</kbd>+<kbd>1</kbd>..6 Run Out + Runs</span>
+            <span><kbd>Backspace</kbd> Undo</span>
+          </div>
+        </div>
+
+        <div style="font-size:0.8rem; font-weight:700; color:var(--text-muted); margin-bottom:0.4rem;">THIS OVER</div>
+        <div class="over-timeline" id="live-this-over">
+          <span style="color:var(--text-muted); font-size:0.85rem;">Waiting for first delivery...</span>
+        </div>
+      </div>
+
+      <!-- Active Crease & Bowling Tables -->
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title"><span>Current Batters</span></div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Batter</th>
+                  <th class="num">R</th>
+                  <th class="num">B</th>
+                  <th class="num">4s</th>
+                  <th class="num">6s</th>
+                  <th class="num">SR</th>
+                </tr>
+              </thead>
+              <tbody id="live-batters-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title"><span>Current Bowler</span></div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Bowler</th>
+                  <th class="num">O</th>
+                  <th class="num">M</th>
+                  <th class="num">R</th>
+                  <th class="num">W</th>
+                  <th class="num">Econ</th>
+                </tr>
+              </thead>
+              <tbody id="live-bowler-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Full Live Innings Scorecard, Ball-by-Ball Log, Commentary, Charts & WinViz -->
+      <div class="card">
+        <div class="card-title">
+          <span>Match Details</span>
+          <div style="display:flex; gap:0.4rem; flex-wrap:wrap;" id="live-scorecard-tabs"></div>
+        </div>
+        <div id="live-full-scorecard"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- VIEW 3: MATCH HISTORY -->
+  <section id="view-history" class="view">
+    <div id="rivalry-card" class="card" style="display:none;"></div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>Completed Matches (<span id="history-count">0</span>)</span>
+        <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+          <button class="btn btn-sm btn-primary" onclick="openQuickLogModal()">+ Quick Log Match</button>
+          <button class="btn btn-sm btn-danger" onclick="clearMatchHistory()">Clear History</button>
+        </div>
+      </div>
+      <div id="history-list"></div>
+    </div>
+
+    <div id="history-detail-card" class="card" style="display:none;">
+      <div class="card-title">
+        <span id="history-detail-title">Match Scorecard</span>
+        <div style="display:flex; gap:0.45rem; align-items:center; flex-wrap:wrap;">
+          <button class="btn btn-sm btn-primary" id="hist-tab-scorecard" onclick="switchHistoryDetailTab('scorecard')">Scorecards</button>
+          <button class="btn btn-sm" id="hist-tab-bbb" onclick="switchHistoryDetailTab('bbb')">Ball-by-Ball Log</button>
+          <button class="btn btn-sm" id="hist-tab-commentary" onclick="switchHistoryDetailTab('commentary')">Commentary</button>
+          <button class="btn btn-sm" id="hist-tab-charts" onclick="switchHistoryDetailTab('charts')">Worm &amp; Manhattan</button>
+          <button class="btn btn-sm" id="hist-tab-winviz" onclick="switchHistoryDetailTab('winviz')">WinViz Graph</button>
+          <button class="btn btn-sm" onclick="document.getElementById('history-detail-card').style.display='none'">Close</button>
+        </div>
+      </div>
+      <div id="history-detail-content"></div>
+    </div>
+  </section>
+
+  <!-- VIEW 4: LIFETIME CAREER STATS -->
+  <section id="view-stats" class="view">
+    <div class="card">
+      <div class="card-title">
+        <span>Lifetime Career Statistics</span>
+        <div style="display:flex; gap:0.5rem;">
+          <select id="stats-team-filter" onchange="renderCareerStats()" style="width:auto; padding:0.35rem 0.6rem; font-size:0.85rem;">
+            <option value="all">All Players</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="sub-tabs">
+        <button class="btn btn-sm btn-primary" id="tab-bat-stats" onclick="switchStatsTab('batting')">Batting Career</button>
+        <button class="btn btn-sm" id="tab-bowl-stats" onclick="switchStatsTab('bowling')">Bowling Career</button>
+      </div>
+
+      <div id="stats-batting-wrap" class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Player</th>
+              <th>Team</th>
+              <th class="num">Mat</th>
+              <th class="num">Inn</th>
+              <th class="num">NO</th>
+              <th class="num">Runs</th>
+              <th class="num">HS</th>
+              <th class="num">Avg</th>
+              <th class="num">SR</th>
+              <th class="num">4s</th>
+              <th class="num">6s</th>
+            </tr>
+          </thead>
+          <tbody id="career-batting-body"></tbody>
+        </table>
+      </div>
+
+      <div id="stats-bowling-wrap" class="table-wrap" style="display:none;">
+        <table>
+          <thead>
+            <tr>
+              <th>Player</th>
+              <th>Team</th>
+              <th class="num">Mat</th>
+              <th class="num">Overs</th>
+              <th class="num">Runs</th>
+              <th class="num">Wkts</th>
+              <th class="num">Best</th>
+              <th class="num">Avg</th>
+              <th class="num">Econ</th>
+            </tr>
+          </thead>
+          <tbody id="career-bowling-body"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- VIEW 5: BACKUP & RESTORE -->
+  <section id="view-backup" class="view">
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-title"><span>Export Backup (.JSON)</span></div>
+        <p style="color:var(--text-muted); font-size:0.9rem; margin-bottom:1rem;">
+          Download a complete offline backup of your teams, rosters, active match state, and entire match history. You can also save it as <code>data/matches.json</code> on GitHub Pages.
+        </p>
+        <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+          <button class="btn btn-primary" onclick="exportBackupJSON()">Download Backup (.json)</button>
+          <button class="btn btn-secondary" onclick="syncFromRepoJSON(true)">Sync data/matches.json</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>Restore From Backup (.JSON)</span></div>
+        <p style="color:var(--text-muted); font-size:0.9rem; margin-bottom:1rem;">
+          Select a previously exported <code>.json</code> backup file to restore all teams, match history, and lifetime career statistics.
+        </p>
+        <input type="file" id="restore-file-input" accept=".json,application/json" style="margin-bottom:0.75rem;">
+        <button class="btn btn-warning" onclick="importBackupJSON()">Restore Data</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- MODAL 1: OPENING PLAYERS SELECTION -->
+<div id="modal-openers" class="modal-backdrop">
+  <div class="modal">
+    <div class="modal-header" id="openers-modal-title">Select Opening Players</div>
+    <div class="form-group">
+      <label for="sel-striker">Opening Striker</label>
+      <select id="sel-striker"></select>
+    </div>
+    <div class="form-group">
+      <label for="sel-non-striker">Opening Non-Striker</label>
+      <select id="sel-non-striker"></select>
+    </div>
+    <div class="form-group">
+      <label for="sel-opening-bowler">Opening Bowler</label>
+      <select id="sel-opening-bowler"></select>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-primary" onclick="confirmOpeners()">Start Innings</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL 2: EXTRAS RUNS SELECTION -->
+<div id="modal-extra" class="modal-backdrop">
+  <div class="modal">
+    <div class="modal-header" id="extra-modal-title">Record Extra</div>
+    <div class="form-group">
+      <label id="extra-runs-label" for="sel-extra-runs">Additional Runs Completed</label>
+      <select id="sel-extra-runs">
+        <option value="0">0 runs (Penalty only)</option>
+        <option value="1">1 run</option>
+        <option value="2">2 runs</option>
+        <option value="3">3 runs</option>
+        <option value="4">4 runs</option>
+        <option value="6">6 runs</option>
+      </select>
+    </div>
+    <div class="form-group" id="noball-bat-group" style="display:none;">
+      <label for="sel-noball-source">Did runs come off the bat?</label>
+      <select id="sel-noball-source">
+        <option value="bat">Yes (Credit runs to Striker)</option>
+        <option value="extra">No (Byes / Leg Byes on No Ball)</option>
+      </select>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeModal('modal-extra')">Cancel</button>
+      <button class="btn btn-primary" onclick="confirmExtra()">Record Extra</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL 3: WICKET DETAILS -->
+<div id="modal-wicket" class="modal-backdrop">
+  <div class="modal">
+    <div class="modal-header" style="color:var(--danger);">Wicket Fallen!</div>
+    <div class="form-group">
+      <label for="sel-wicket-who">Batter Out</label>
+      <select id="sel-wicket-who"></select>
+    </div>
+    <div class="form-group">
+      <label for="sel-wicket-type">Dismissal Type</label>
+      <select id="sel-wicket-type" onchange="toggleFielderInput()">
+        <option value="Bowled">Bowled</option>
+        <option value="Caught">Caught</option>
+        <option value="LBW">LBW</option>
+        <option value="Run Out">Run Out</option>
+        <option value="Stumped">Stumped</option>
+        <option value="Hit Wicket">Hit Wicket</option>
+      </select>
+    </div>
+    <div class="form-group" id="wicket-fielder-group" style="display:none;">
+      <label for="sel-wicket-fielder">Fielder / Keeper (Optional)</label>
+      <select id="sel-wicket-fielder"></select>
+    </div>
+    <div class="form-group">
+      <label for="sel-wicket-runs">Runs Completed Before Wicket</label>
+      <select id="sel-wicket-runs">
+        <option value="0">0 runs</option>
+        <option value="1">1 run</option>
+        <option value="2">2 runs</option>
+        <option value="3">3 runs</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label for="sel-wicket-delivery">Delivery Type</label>
+      <select id="sel-wicket-delivery">
+        <option value="legal">Legal Delivery</option>
+        <option value="noball">No Ball (Run Out only)</option>
+        <option value="wide">Wide (Stumped / Run Out)</option>
+      </select>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeModal('modal-wicket')">Cancel</button>
+      <button class="btn btn-danger" onclick="confirmWicket()">Confirm Wicket</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL 4: NEXT INCOMING BATTER -->
+<div id="modal-next-batter" class="modal-backdrop">
+  <div class="modal">
+    <div class="modal-header">Select Next Incoming Batter</div>
+    <div class="form-group">
+      <label for="sel-next-batter">Available Batters</label>
+      <select id="sel-next-batter"></select>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-primary" onclick="confirmNextBatter()">Send to Crease</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL 5: NEXT BOWLER -->
+<div id="modal-next-bowler" class="modal-backdrop">
+  <div class="modal">
+    <div class="modal-header">End of Over — Select Next Bowler</div>
+    <p id="next-bowler-hint" style="font-size:0.85rem; color:var(--text-muted); margin-bottom:0.85rem;">
+      A bowler cannot bowl two consecutive overs.
+    </p>
+    <div class="form-group">
+      <label for="sel-next-bowler">Bowling Team Roster</label>
+      <select id="sel-next-bowler"></select>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-primary" onclick="confirmNextBowler()">Start Next Over</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL 6: MATCH / INNINGS SUMMARY (INCLUDES OPTIONAL SUPER OVER) -->
+<div id="modal-summary" class="modal-backdrop">
+  <div class="modal">
+    <div class="modal-header" id="summary-modal-title">Innings Complete</div>
+    <p id="summary-modal-body" style="margin-bottom:0.85rem; font-size:0.95rem;"></p>
+    <div id="summary-mvp-box" class="mvp-box" style="display:none;"></div>
+    <div class="modal-footer" id="summary-modal-footer">
+      <button class="btn" id="summary-super-over-btn" style="display:none;" onclick="startOptionalSuperOver()">Play Super Over</button>
+      <button class="btn btn-primary" id="summary-modal-btn">Continue</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL 7: QUICK LOG COMPLETED MATCH -->
+<div id="modal-quick-log" class="modal-backdrop">
+  <div class="modal" style="max-width:1080px; max-height:92vh; overflow-y:auto;">
+    <div class="modal-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+      <span>Quick Log Completed Match</span>
+      <div style="display:flex; gap:0.35rem; align-items:center;">
+        <span style="font-size:0.75rem; color:var(--text-muted); font-weight:600;">Overs preset:</span>
+        <button class="btn btn-xs" type="button" onclick="applyQuickLogPreset(5)">5</button>
+        <button class="btn btn-xs" type="button" onclick="applyQuickLogPreset(10)">10</button>
+        <button class="btn btn-xs" type="button" onclick="applyQuickLogPreset(20)">20</button>
+      </div>
+    </div>
+
+    <!-- INSERT CODE MATCH BOX -->
+    <div class="ql-code-box">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.4rem; flex-wrap:wrap; gap:0.4rem;">
+        <label for="ql-code-input" style="margin-bottom:0; color:var(--secondary); font-size:0.82rem; text-transform:uppercase; letter-spacing:0.4px;">
+          Insert Code Match (Paste to auto-fill &amp; review below)
+        </label>
+        <div style="display:flex; gap:0.35rem;">
+          <button class="btn btn-xs" type="button" onclick="document.getElementById('ql-code-input').value=''">Clear</button>
+          <button class="btn btn-xs btn-secondary" type="button" onclick="importCodeMatch()">Import Code Match</button>
+        </div>
+      </div>
+      <textarea id="ql-code-input" rows="4" style="font-family:monospace; font-size:0.78rem; padding:0.45rem 0.6rem;" placeholder="OV: 5 | WKTS: 10 | FIRST: 0
+I1: 38/6 (5.0) | OPEN: BaerBear
+B1: Agressive Penguin:12,8,1,0,out | Young Penguin:14,10,2,0,ro
+BW1: BaerBear:2,14,3 | Pacer Bear:2,16,2
+I2: 39/3 (4.2) | OPEN: Speed Penguin
+B2: Captain Bear:18,12,2,1,no | Little Bear:11,9,1,0,out
+BW2: Speed Penguin:2,18,1"></textarea>
+    </div>
+
+    <p style="font-size:0.85rem; color:var(--text-muted); margin-bottom:1rem;">
+      Use comma-separated one-liners (leave blank for auto). <strong>Batters:</strong> <code>R, B, 4s, 6s, status</code> (status: <code>out</code>, <code>no</code>, <code>ro</code> for run out with auto fielder, or blank). <strong>Bowlers:</strong> <code>O, R, W</code>.
+    </p>
+
+    <div class="grid-3" style="margin-bottom:1rem;">
+      <div class="form-group" style="margin-bottom:0;">
+        <label for="ql-bat-first">Batting First</label>
+        <select id="ql-bat-first" onchange="renderQuickLogGrids()"></select>
+      </div>
+      <div class="form-group" style="margin-bottom:0;">
+        <label for="ql-overs">Overs Per Innings</label>
+        <input type="number" id="ql-overs" min="1" max="50" value="10" oninput="updateQuickLogRemaining(0); updateQuickLogRemaining(1);">
+      </div>
+      <div class="form-group" style="margin-bottom:0;">
+        <label for="ql-max-wickets">Max Wickets</label>
+        <input type="number" id="ql-max-wickets" min="1" max="20" value="10">
+      </div>
+    </div>
+
+    <div class="grid-2" style="gap:1rem;">
+      <!-- 1st Innings -->
+      <div style="background:var(--bg); border:1px solid var(--border); border-radius:0.5rem; padding:0.9rem;">
+        <div style="font-weight:700; color:var(--primary); margin-bottom:0.6rem; font-size:1rem;" id="ql-inn0-label">1st Innings</div>
+        <div class="grid-3" style="gap:0.5rem; margin-bottom:0.6rem;">
+          <div class="form-group" style="margin-bottom:0;">
+            <label>Total Runs</label>
+            <input type="number" id="ql-inn0-runs" min="0" value="60" oninput="updateQuickLogRemaining(0)">
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label>Total Wkts</label>
+            <input type="number" id="ql-inn0-wkts" min="0" max="20" value="6" oninput="updateQuickLogRemaining(0)">
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label>Overs (e.g. 8.5)</label>
+            <input type="text" id="ql-inn0-overs" value="10.0" oninput="updateQuickLogRemaining(0)">
+          </div>
+        </div>
+        <div id="ql-inn0-status" class="ql-status-bar"></div>
+
+        <div class="ql-section-head">
+          <div style="font-size:0.78rem; font-weight:700; color:var(--text-muted); text-transform:uppercase;">Key Batters (R, B, 4s, 6s, auto/out/no/ro)</div>
+          <button class="btn btn-xs" type="button" onclick="clearQuickLogSection(0, 'bat')">Clear Bat</button>
+        </div>
+        <div class="table-wrap" style="margin-bottom:0.85rem; max-height:220px; overflow-y:auto; border:1px solid var(--border); border-radius:0.4rem;">
+          <table style="font-size:0.8rem;">
+            <thead>
+              <tr>
+                <th style="width:42%;">Player</th>
+                <th>R, B, 4s, 6s, Status</th>
+              </tr>
+            </thead>
+            <tbody id="ql-inn0-bat-grid"></tbody>
+          </table>
+        </div>
+
+        <div class="form-group" style="margin-bottom:0.7rem;">
+          <label for="ql-inn0-open-bowler" style="font-size:0.78rem; text-transform:uppercase;">Opening Bowler (Over 1)</label>
+          <select id="ql-inn0-open-bowler" style="padding:0.4rem 0.6rem; font-size:0.85rem;"></select>
+        </div>
+
+        <div class="ql-section-head">
+          <div style="font-size:0.78rem; font-weight:700; color:var(--text-muted); text-transform:uppercase;">Bowlers (O, R, W) &amp; Pool</div>
+          <div style="display:flex; gap:0.3rem;">
+            <button class="btn btn-xs" type="button" onclick="setAllBowlerPool(0, true)">All</button>
+            <button class="btn btn-xs" type="button" onclick="setAllBowlerPool(0, false)">None</button>
+            <button class="btn btn-xs" type="button" onclick="clearQuickLogSection(0, 'bowl')">Clear</button>
+          </div>
+        </div>
+        <div class="table-wrap" style="max-height:210px; overflow-y:auto; border:1px solid var(--border); border-radius:0.4rem;">
+          <table style="font-size:0.8rem;">
+            <thead>
+              <tr>
+                <th style="width:42px; text-align:center;" title="Allow this player to auto-fill remaining overs">Bowl</th>
+                <th style="width:38%;">Player</th>
+                <th>O, R, W</th>
+              </tr>
+            </thead>
+            <tbody id="ql-inn0-bowl-grid"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 2nd Innings -->
+      <div style="background:var(--bg); border:1px solid var(--border); border-radius:0.5rem; padding:0.9rem;">
+        <div style="font-weight:700; color:var(--secondary); margin-bottom:0.6rem; font-size:1rem;" id="ql-inn1-label">2nd Innings</div>
+        <div class="grid-3" style="gap:0.5rem; margin-bottom:0.6rem;">
+          <div class="form-group" style="margin-bottom:0;">
+            <label>Total Runs</label>
+            <input type="number" id="ql-inn1-runs" min="0" value="61" oninput="updateQuickLogRemaining(1)">
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label>Total Wkts</label>
+            <input type="number" id="ql-inn1-wkts" min="0" max="20" value="4" oninput="updateQuickLogRemaining(1)">
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label>Overs (e.g. 8.5)</label>
+            <input type="text" id="ql-inn1-overs" value="9.2" oninput="updateQuickLogRemaining(1)">
+          </div>
+        </div>
+        <div id="ql-inn1-status" class="ql-status-bar"></div>
+
+        <div class="ql-section-head">
+          <div style="font-size:0.78rem; font-weight:700; color:var(--text-muted); text-transform:uppercase;">Key Batters (R, B, 4s, 6s, auto/out/no/ro)</div>
+          <button class="btn btn-xs" type="button" onclick="clearQuickLogSection(1, 'bat')">Clear Bat</button>
+        </div>
+        <div class="table-wrap" style="margin-bottom:0.85rem; max-height:220px; overflow-y:auto; border:1px solid var(--border); border-radius:0.4rem;">
+          <table style="font-size:0.8rem;">
+            <thead>
+              <tr>
+                <th style="width:42%;">Player</th>
+                <th>R, B, 4s, 6s, Status</th>
+              </tr>
+            </thead>
+            <tbody id="ql-inn1-bat-grid"></tbody>
+          </table>
+        </div>
+
+        <div class="form-group" style="margin-bottom:0.7rem;">
+          <label for="ql-inn1-open-bowler" style="font-size:0.78rem; text-transform:uppercase;">Opening Bowler (Over 1)</label>
+          <select id="ql-inn1-open-bowler" style="padding:0.4rem 0.6rem; font-size:0.85rem;"></select>
+        </div>
+
+        <div class="ql-section-head">
+          <div style="font-size:0.78rem; font-weight:700; color:var(--text-muted); text-transform:uppercase;">Bowlers (O, R, W) &amp; Pool</div>
+          <div style="display:flex; gap:0.3rem;">
+            <button class="btn btn-xs" type="button" onclick="setAllBowlerPool(1, true)">All</button>
+            <button class="btn btn-xs" type="button" onclick="setAllBowlerPool(1, false)">None</button>
+            <button class="btn btn-xs" type="button" onclick="clearQuickLogSection(1, 'bowl')">Clear</button>
+          </div>
+        </div>
+        <div class="table-wrap" style="max-height:210px; overflow-y:auto; border:1px solid var(--border); border-radius:0.4rem;">
+          <table style="font-size:0.8rem;">
+            <thead>
+              <tr>
+                <th style="width:42px; text-align:center;" title="Allow this player to auto-fill remaining overs">Bowl</th>
+                <th style="width:38%;">Player</th>
+                <th>O, R, W</th>
+              </tr>
+            </thead>
+            <tbody id="ql-inn1-bowl-grid"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-footer">
+      <button class="btn" onclick="closeModal('modal-quick-log')">Cancel</button>
+      <button class="btn btn-primary" onclick="submitQuickLogMatch()">Generate &amp; Save Match</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script src="state.js"></script>
+<script src="winviz.js"></script>
+<script src="charts.js"></script>
+<script src="commentary.js"></script>
+<script src="scoring.js"></script>
+<script src="history.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>
