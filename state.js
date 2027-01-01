@@ -36,6 +36,31 @@ let selectedHistoryDetailTab = 'scorecard';
 let selectedCommFilter = 'all';
 let bulkQueue = [];
 
+function mergeSharedDataIntoState() {
+  let updated = false;
+
+  if (typeof SHARED_TEAMS !== 'undefined' && Array.isArray(SHARED_TEAMS) && SHARED_TEAMS.length === 2) {
+    const hasLocalStorage = Boolean(localStorage.getItem(STORAGE_KEY));
+    if (!hasLocalStorage) {
+      appState.teams = JSON.parse(JSON.stringify(SHARED_TEAMS));
+      updated = true;
+    }
+  }
+
+  if (typeof SHARED_MATCHES !== 'undefined' && Array.isArray(SHARED_MATCHES) && SHARED_MATCHES.length > 0) {
+    const existingIds = new Set(appState.history.map(m => m && m.id).filter(Boolean));
+    SHARED_MATCHES.forEach(matchObj => {
+      if (!matchObj) return;
+      if (matchObj.id && existingIds.has(matchObj.id)) return;
+      appState.history.push(JSON.parse(JSON.stringify(matchObj)));
+      if (matchObj.id) existingIds.add(matchObj.id);
+      updated = true;
+    });
+  }
+
+  return updated;
+}
+
 function loadState() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -53,6 +78,10 @@ function loadState() {
     }
   } catch (e) {
     console.error('Failed to load state from localStorage:', e);
+  }
+
+  if (mergeSharedDataIntoState()) {
+    saveState();
   }
 }
 
@@ -319,7 +348,6 @@ function computeWinProbFromState({
     const blendedRate = (crr * blendFrac) + (parInfo.parRPO * (1 - blendFrac));
 
     const wktsInHand = Math.max(0, 10 - wickets);
-    // Stronger acceleration credit when lots of wickets are in hand in the middle/death overs
     const accelBoost = (wktsInHand >= 6 && progress >= 0.25)
       ? 1 + ((wktsInHand - 4) * 0.065 * Math.min(1, (progress - 0.20) / 0.45))
       : 1;
