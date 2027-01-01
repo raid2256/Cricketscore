@@ -13,17 +13,25 @@
     <span>🏏</span> Backyard Cricket Scorer
   </div>
   <nav>
-    <button class="nav-btn active" data-view="setup" onclick="switchView('setup')">Teams &amp; Setup</button>
-    <button class="nav-btn" data-view="live" onclick="switchView('live')">Live Match</button>
-    <button class="nav-btn" data-view="history" onclick="switchView('history')">Match History</button>
-    <button class="nav-btn" data-view="stats" onclick="switchView('stats')">Career Stats</button>
-    <button class="nav-btn" data-view="backup" onclick="switchView('backup')">Backup &amp; Restore</button>
+    <button class="nav-btn active" id="nav-setup" data-view="setup" onclick="switchView('setup')">Teams &amp; Setup</button>
+    <button class="nav-btn" id="nav-live" data-view="live" onclick="switchView('live')">Live Match</button>
+    <button class="nav-btn" id="nav-history" data-view="history" onclick="switchView('history')">Match History</button>
+    <button class="nav-btn" id="nav-stats" data-view="stats" onclick="switchView('stats')">Career Stats</button>
+    <button class="nav-btn" id="nav-backup" data-view="backup" onclick="switchView('backup')">Backup &amp; Restore</button>
   </nav>
 </header>
 
 <main>
   <!-- VIEW 1: TEAMS & MATCH SETUP -->
   <section id="view-setup" class="view active">
+    <div id="resume-match-banner" class="card" style="display:none; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; border-color:var(--primary);">
+      <div>
+        <div style="font-weight:700; color:var(--primary); margin-bottom:0.2rem;">Match In Progress</div>
+        <div id="resume-match-desc" style="font-size:0.9rem; color:var(--text-muted);"></div>
+      </div>
+      <button class="btn btn-primary" onclick="switchView('live')">Resume Match</button>
+    </div>
+
     <div class="card">
       <div class="card-title">
         <span>Match Configuration</span>
@@ -58,59 +66,33 @@
 
     <div class="grid-2">
       <!-- Team 0 -->
-      <div class="card">
-        <div class="card-title">
-          <span>Team 1 Roster (<span id="team0-count">11</span>)</span>
-          <button class="btn btn-sm" onclick="resetDefaultTeams()">Reset Defaults</button>
-        </div>
-        <div class="form-group">
-          <label for="team0-name">Team Name</label>
-          <input type="text" id="team0-name" onchange="renameTeam(0, this.value)">
-        </div>
-        <ul class="player-list" id="team0-list"></ul>
-        <div class="add-player-row">
-          <input type="text" id="team0-new-player" placeholder="Add player name..." onkeydown="if(event.key==='Enter') addPlayer(0)">
-          <button class="btn btn-primary" onclick="addPlayer(0)">Add</button>
-        </div>
-      </div>
+      <div class="card" id="team-0-card"></div>
 
       <!-- Team 1 -->
-      <div class="card">
-        <div class="card-title">
-          <span>Team 2 Roster (<span id="team1-count">11</span>)</span>
-        </div>
-        <div class="form-group">
-          <label for="team1-name">Team Name</label>
-          <input type="text" id="team1-name" onchange="renameTeam(1, this.value)">
-        </div>
-        <ul class="player-list" id="team1-list"></ul>
-        <div class="add-player-row">
-          <input type="text" id="team1-new-player" placeholder="Add player name..." onkeydown="if(event.key==='Enter') addPlayer(1)">
-          <button class="btn btn-primary" onclick="addPlayer(1)">Add</button>
-        </div>
-      </div>
+      <div class="card" id="team-1-card"></div>
     </div>
   </section>
 
   <!-- VIEW 2: LIVE MATCH SCORING -->
   <section id="view-live" class="view">
-    <div id="no-live-match" class="card" style="text-align:center; padding:3rem 1rem;">
+    <div id="live-no-match" class="card" style="text-align:center; padding:3rem 1rem;">
       <h2 style="margin-bottom:0.5rem;">No Active Match</h2>
       <p style="color:var(--text-muted); margin-bottom:1.25rem;">Configure your teams, overs, and wickets in Setup to start scoring.</p>
       <button class="btn btn-primary" onclick="switchView('setup')">Go to Match Setup</button>
     </div>
 
-    <div id="live-match-container" style="display:none;">
+    <div id="live-match-active" style="display:none;">
       <!-- Scoreboard Header + Live WinViz Bar -->
       <div class="scoreboard-banner">
         <div>
-          <div style="font-size:0.95rem; color:var(--text-muted); font-weight:600;" id="live-innings-label">1st Innings</div>
-          <div style="font-size:1.4rem; font-weight:800;" id="live-batting-team">Team Name</div>
+          <div style="font-size:0.9rem; color:var(--text-muted); font-weight:600;" id="live-innings-badge">1st Innings</div>
+          <div style="font-size:0.8rem; color:var(--text-muted);" id="live-matchup-sub"></div>
+          <div style="font-size:1.4rem; font-weight:800;" id="live-batting-team-name">Team Name</div>
           <div class="main-score">
-            <span id="live-runs">0</span>/<span id="live-wickets">0</span>
-            <span class="overs-badge">(<span id="live-overs">0.0</span> / <span id="live-max-overs">10</span> ov)</span>
+            <span id="live-score-display">0/0</span>
+            <span class="overs-badge" id="live-overs-display">(0.0 / 10 ov)</span>
           </div>
-          <div style="font-size:0.85rem; color:var(--text-muted); margin-top:0.35rem;" id="live-crr">CRR: 0.00 | Extras: 0</div>
+          <div style="font-size:0.85rem; color:var(--text-muted); margin-top:0.35rem; display:flex; gap:0.85rem; flex-wrap:wrap;" id="live-rate-info"></div>
         </div>
         <div id="live-target-box" class="target-info" style="display:none;"></div>
 
@@ -138,7 +120,7 @@
           <span>Ball-by-Ball Scoring</span>
           <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
             <button class="btn btn-sm" onclick="swapStrikeManual()" title="Manually swap striker & non-striker">⇄ Swap Strike</button>
-            <button class="btn btn-sm btn-warning" id="undo-btn" onclick="undoLastBall()">↩ Undo</button>
+            <button class="btn btn-sm btn-warning" id="btn-undo" onclick="undoLastBall()">↩ Undo</button>
             <button class="btn btn-sm btn-danger" onclick="declareEndInnings()">End Innings</button>
           </div>
         </div>
@@ -165,6 +147,7 @@
             <input type="text" id="bulk-shorthand-input" placeholder="Type sequence: 0, 1, 2, 3, 4, 6, W, R, R1, R2..." onkeydown="if(event.key==='Enter'){ event.preventDefault(); processBulkShorthand(); }">
             <button class="btn btn-primary" style="white-space:nowrap;" onclick="processBulkShorthand()">Log Balls</button>
           </div>
+          <div id="bulk-queue-status" style="display:none; font-size:0.8rem; color:var(--warning); margin-top:0.4rem;"></div>
           <div class="shortcut-hint">
             <span><strong>Keyboard Shortcuts (outside text boxes):</strong></span>
             <span><kbd>0</kbd>-<kbd>6</kbd> Runs</span>
@@ -176,48 +159,30 @@
         </div>
 
         <div style="font-size:0.8rem; font-weight:700; color:var(--text-muted); margin-bottom:0.4rem;">THIS OVER</div>
-        <div class="over-timeline" id="live-this-over">
+        <div class="over-timeline" id="current-over-pills">
           <span style="color:var(--text-muted); font-size:0.85rem;">Waiting for first delivery...</span>
         </div>
       </div>
 
-      <!-- Active Crease & Bowling Tables -->
+      <!-- Active Crease & Bowling Summary -->
       <div class="grid-2">
         <div class="card">
           <div class="card-title"><span>Current Batters</span></div>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Batter</th>
-                  <th class="num">R</th>
-                  <th class="num">B</th>
-                  <th class="num">4s</th>
-                  <th class="num">6s</th>
-                  <th class="num">SR</th>
-                </tr>
-              </thead>
-              <tbody id="live-batters-body"></tbody>
-            </table>
+          <div style="display:flex; justify-content:space-between; padding:0.45rem 0; border-bottom:1px solid var(--border);">
+            <strong id="live-striker-name">—</strong>
+            <span id="live-striker-stat">0 (0b)</span>
+          </div>
+          <div style="display:flex; justify-content:space-between; padding:0.45rem 0;">
+            <strong id="live-nonstriker-name">—</strong>
+            <span id="live-nonstriker-stat">0 (0b)</span>
           </div>
         </div>
 
         <div class="card">
           <div class="card-title"><span>Current Bowler</span></div>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Bowler</th>
-                  <th class="num">O</th>
-                  <th class="num">M</th>
-                  <th class="num">R</th>
-                  <th class="num">W</th>
-                  <th class="num">Econ</th>
-                </tr>
-              </thead>
-              <tbody id="live-bowler-body"></tbody>
-            </table>
+          <div style="display:flex; justify-content:space-between; padding:0.45rem 0;">
+            <strong id="live-bowler-name">—</strong>
+            <span id="live-bowler-stat">0.0 ov • 0R • 0W</span>
           </div>
         </div>
       </div>
@@ -226,9 +191,19 @@
       <div class="card">
         <div class="card-title">
           <span>Match Details</span>
-          <div style="display:flex; gap:0.4rem; flex-wrap:wrap;" id="live-scorecard-tabs"></div>
+          <div style="display:flex; gap:0.4rem; flex-wrap:wrap;" id="live-scorecard-tabs">
+            <button class="btn btn-sm btn-primary" id="subtab-scorecard" onclick="setLiveSubTab('scorecard')">Scorecard</button>
+            <button class="btn btn-sm" id="subtab-bbb" onclick="setLiveSubTab('bbb')">Ball-by-Ball</button>
+            <button class="btn btn-sm" id="subtab-commentary" onclick="setLiveSubTab('commentary')">Commentary</button>
+            <button class="btn btn-sm" id="subtab-charts" onclick="setLiveSubTab('charts')">Worm &amp; Manhattan</button>
+            <button class="btn btn-sm" id="subtab-winviz" onclick="setLiveSubTab('winviz')">WinViz</button>
+          </div>
         </div>
-        <div id="live-full-scorecard"></div>
+        <div id="live-scorecard-innings-switcher" style="display:flex; gap:0.4rem; margin-bottom:0.85rem; flex-wrap:wrap;">
+          <button class="btn btn-xs btn-primary" id="btn-sc-inn-0" onclick="selectScorecardInnings(0)">1st Inn</button>
+          <button class="btn btn-xs" id="btn-sc-inn-1" onclick="selectScorecardInnings(1)">2nd Inn</button>
+        </div>
+        <div id="live-scorecard-container"></div>
       </div>
     </div>
   </section>
@@ -679,6 +654,7 @@ BW2: Speed Penguin:2,18,1"></textarea>
 <div id="toast" class="toast"></div>
 
 <script src="state.js"></script>
+<script src="matches.js"></script>
 <script src="winviz.js"></script>
 <script src="charts.js"></script>
 <script src="commentary.js"></script>
