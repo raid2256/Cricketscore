@@ -1038,3 +1038,36 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
 }
+
+async function syncFromMatchesJson() {
+  try {
+    const res = await fetch(`matches.json?v=${Date.now()}`, { cache: 'no-store' });
+    if (!res.ok) return;
+
+    const raw = await res.json();
+    const payload = raw && raw.data ? raw.data : raw;
+    if (!payload || typeof payload !== 'object') return;
+
+    if (Array.isArray(payload.teams) && payload.teams.length > 0) {
+      appState.teams = payload.teams;
+    }
+
+    if (Array.isArray(payload.history)) {
+      appState.history = payload.history;
+    }
+
+    if (payload.currentMatch) {
+      appState.currentMatch = payload.currentMatch;
+    }
+
+    if (typeof saveState === 'function') saveState();
+    if (typeof renderSetupView === 'function') renderSetupView();
+    if (typeof renderHistoryView === 'function') renderHistoryView();
+    if (typeof renderScoreboard === 'function') renderScoreboard();
+    if (typeof renderCareerStats === 'function') renderCareerStats();
+  } catch (err) {
+    console.error('Failed to load matches.json:', err);
+  }
+}
+
+syncFromMatchesJson();
