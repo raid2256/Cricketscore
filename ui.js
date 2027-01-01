@@ -28,24 +28,36 @@ function closeModal(id) {
    ========================================================================== */
 function renderSetupView() {
   const resumeBanner = document.getElementById('resume-match-banner');
+  const resumeBtn = document.getElementById('resume-match-btn');
+  const activeWarning = document.getElementById('active-match-warning');
+
   if (appState.currentMatch) {
     const m = appState.currentMatch;
     const inn = m.innings[m.currentInningsIndex];
     const batName = m.teams[inn.battingTeamIdx].name;
-    document.getElementById('resume-match-desc').textContent =
-      `${m.teams[0].name} vs ${m.teams[1].name} — ${m.currentInningsIndex === 0 ? '1st' : '2nd'} Innings: ${batName} ${inn.runs}/${inn.wickets} (${formatOvers(inn.legalBalls)}/${m.oversPerInnings} ov)`;
-    resumeBanner.style.display = 'flex';
+    const summaryText = `${m.teams[0].name} vs ${m.teams[1].name} — ${m.currentInningsIndex === 0 ? '1st' : '2nd'} Innings: ${batName} ${inn.runs}/${inn.wickets} (${formatOvers(inn.legalBalls)}/${m.oversPerInnings} ov)`;
+
+    if (resumeBanner) {
+      document.getElementById('resume-match-desc').textContent = summaryText;
+      resumeBanner.style.display = 'flex';
+    }
+    if (resumeBtn) resumeBtn.style.display = 'inline-flex';
+    if (activeWarning) activeWarning.style.display = 'inline-flex';
   } else {
-    resumeBanner.style.display = 'none';
+    if (resumeBanner) resumeBanner.style.display = 'none';
+    if (resumeBtn) resumeBtn.style.display = 'none';
+    if (activeWarning) activeWarning.style.display = 'none';
   }
 
   const batFirstSel = document.getElementById('setup-bat-first');
-  const prevBatFirst = batFirstSel.value;
-  batFirstSel.innerHTML = `
-    <option value="0">${escapeHtml(appState.teams[0].name)}</option>
-    <option value="1">${escapeHtml(appState.teams[1].name)}</option>
-  `;
-  if (prevBatFirst === '0' || prevBatFirst === '1') batFirstSel.value = prevBatFirst;
+  if (batFirstSel) {
+    const prevBatFirst = batFirstSel.value;
+    batFirstSel.innerHTML = `
+      <option value="0">${escapeHtml(appState.teams[0].name)}</option>
+      <option value="1">${escapeHtml(appState.teams[1].name)}</option>
+    `;
+    if (prevBatFirst === '0' || prevBatFirst === '1') batFirstSel.value = prevBatFirst;
+  }
 
   renderTeamRosterCard(0, 'team-0-card');
   renderTeamRosterCard(1, 'team-1-card');
@@ -54,6 +66,7 @@ function renderSetupView() {
 function renderTeamRosterCard(teamIdx, containerId) {
   const team = appState.teams[teamIdx];
   const container = document.getElementById(containerId);
+  if (!team || !container) return;
 
   const playersHtml = team.players.map((p, pIdx) => `
     <li class="player-item">
@@ -62,19 +75,23 @@ function renderTeamRosterCard(teamIdx, containerId) {
     </li>
   `).join('');
 
+  const resetBtnHtml = teamIdx === 0
+    ? `<button class="btn btn-sm" onclick="resetDefaultTeams()">Reset Defaults</button>`
+    : `<span style="font-size:0.8rem; color:var(--text-muted);">${team.players.length} players</span>`;
+
   container.innerHTML = `
     <div class="card-title">
-      <span>Team ${teamIdx + 1}</span>
-      <span style="font-size:0.8rem; color:var(--text-muted);">${team.players.length} players</span>
+      <span>Team ${teamIdx + 1} Roster (${team.players.length})</span>
+      ${resetBtnHtml}
     </div>
     <div class="form-group">
-      <label>Team Name</label>
-      <input type="text" value="${escapeHtml(team.name)}" onchange="updateTeamName(${teamIdx}, this.value)" />
+      <label for="team-${teamIdx}-name-input">Team Name</label>
+      <input id="team-${teamIdx}-name-input" type="text" value="${escapeHtml(team.name)}" onchange="updateTeamName(${teamIdx}, this.value)" />
     </div>
     <ul class="player-list">${playersHtml}</ul>
-    <div class="input-row">
+    <div class="add-player-row">
       <input type="text" id="new-player-input-${teamIdx}" placeholder="Add player name..." onkeydown="if(event.key==='Enter') addPlayer(${teamIdx})" />
-      <button class="btn btn-sm btn-primary" onclick="addPlayer(${teamIdx})">Add</button>
+      <button class="btn btn-primary" onclick="addPlayer(${teamIdx})">Add</button>
     </div>
   `;
 }
@@ -92,6 +109,7 @@ function updateTeamName(teamIdx, newName) {
 
 function addPlayer(teamIdx) {
   const input = document.getElementById(`new-player-input-${teamIdx}`);
+  if (!input) return;
   const name = input.value.trim();
   if (!name) return;
   if (appState.teams[teamIdx].players.includes(name)) {
@@ -139,7 +157,6 @@ function renderLiveView() {
   const innIdx = m.currentInningsIndex;
   const inn = m.innings[innIdx];
   const batTeam = m.teams[inn.battingTeamIdx];
-  const bowlTeam = m.teams[inn.bowlingTeamIdx];
 
   document.getElementById('live-innings-badge').textContent =
     `${innIdx === 0 ? '1st Innings' : '2nd Innings'} • ${m.oversPerInnings} Overs`;
@@ -155,6 +172,7 @@ function renderLiveView() {
   const crr = oversBowledFloat > 0 ? (inn.runs / oversBowledFloat).toFixed(2) : '0.00';
   let rateHtml = `<div><strong>CRR:</strong> ${crr}</div>`;
 
+  const targetBox = document.getElementById('live-target-box');
   if (innIdx === 1) {
     const target = m.innings[0].runs + 1;
     const runsNeeded = Math.max(0, target - inn.runs);
@@ -165,6 +183,12 @@ function renderLiveView() {
       <div><strong>Need:</strong> ${runsNeeded} from ${ballsRemaining}b</div>
       <div><strong>RRR:</strong> ${rrr}</div>
     `;
+    if (targetBox) {
+      targetBox.style.display = 'block';
+      targetBox.innerHTML = `<div><strong>Target: ${target}</strong></div><div>Need ${runsNeeded} off ${ballsRemaining} balls</div>`;
+    }
+  } else if (targetBox) {
+    targetBox.style.display = 'none';
   }
   document.getElementById('live-rate-info').innerHTML = rateHtml;
 
@@ -225,32 +249,21 @@ function renderLiveView() {
   const switcherEl = document.getElementById('live-scorecard-innings-switcher');
   const containerEl = document.getElementById('live-scorecard-container');
 
+  const t0Name = m.teams[m.innings[0].battingTeamIdx].name;
+  const t1Name = m.teams[m.innings[1].battingTeamIdx].name;
+  document.getElementById('btn-sc-inn-0').textContent = `1st Inn: ${t0Name}`;
+  document.getElementById('btn-sc-inn-1').textContent = `2nd Inn: ${t1Name}`;
+  document.getElementById('btn-sc-inn-0').className = `btn btn-xs ${selectedScorecardInnings === 0 ? 'btn-primary' : ''}`;
+  document.getElementById('btn-sc-inn-1').className = `btn btn-xs ${selectedScorecardInnings === 1 ? 'btn-primary' : ''}`;
+
   if (selectedLiveSubTab === 'scorecard') {
     switcherEl.style.display = 'flex';
-    const t0Name = m.teams[m.innings[0].battingTeamIdx].name;
-    const t1Name = m.teams[m.innings[1].battingTeamIdx].name;
-    document.getElementById('btn-sc-inn-0').textContent = `1st Inn: ${t0Name}`;
-    document.getElementById('btn-sc-inn-1').textContent = `2nd Inn: ${t1Name}`;
-    document.getElementById('btn-sc-inn-0').className = `btn btn-xs ${selectedScorecardInnings === 0 ? 'btn-primary' : ''}`;
-    document.getElementById('btn-sc-inn-1').className = `btn btn-xs ${selectedScorecardInnings === 1 ? 'btn-primary' : ''}`;
     containerEl.innerHTML = buildScorecardHTML(m, selectedScorecardInnings);
   } else if (selectedLiveSubTab === 'bbb') {
     switcherEl.style.display = 'flex';
-    const t0Name = m.teams[m.innings[0].battingTeamIdx].name;
-    const t1Name = m.teams[m.innings[1].battingTeamIdx].name;
-    document.getElementById('btn-sc-inn-0').textContent = `1st Inn: ${t0Name}`;
-    document.getElementById('btn-sc-inn-1').textContent = `2nd Inn: ${t1Name}`;
-    document.getElementById('btn-sc-inn-0').className = `btn btn-xs ${selectedScorecardInnings === 0 ? 'btn-primary' : ''}`;
-    document.getElementById('btn-sc-inn-1').className = `btn btn-xs ${selectedScorecardInnings === 1 ? 'btn-primary' : ''}`;
     containerEl.innerHTML = buildBallByBallHTML(m, selectedScorecardInnings);
   } else if (selectedLiveSubTab === 'commentary') {
     switcherEl.style.display = 'flex';
-    const t0Name = m.teams[m.innings[0].battingTeamIdx].name;
-    const t1Name = m.teams[m.innings[1].battingTeamIdx].name;
-    document.getElementById('btn-sc-inn-0').textContent = `1st Inn: ${t0Name}`;
-    document.getElementById('btn-sc-inn-1').textContent = `2nd Inn: ${t1Name}`;
-    document.getElementById('btn-sc-inn-0').className = `btn btn-xs ${selectedScorecardInnings === 0 ? 'btn-primary' : ''}`;
-    document.getElementById('btn-sc-inn-1').className = `btn btn-xs ${selectedScorecardInnings === 1 ? 'btn-primary' : ''}`;
     containerEl.innerHTML = buildCommentaryHTML(m, selectedScorecardInnings, 'live');
   } else if (selectedLiveSubTab === 'charts') {
     switcherEl.style.display = 'none';
@@ -439,8 +452,12 @@ function exportBackupJSON() {
 }
 
 function importBackupJSON(event) {
-  const file = event.target.files && event.target.files[0];
-  if (!file) return;
+  const fileInput = (event && event.target) ? event.target : document.getElementById('restore-file-input');
+  const file = fileInput && fileInput.files && fileInput.files[0];
+  if (!file) {
+    showToast('Choose a .json backup file first');
+    return;
+  }
 
   const reader = new FileReader();
   reader.onload = function(e) {
@@ -465,7 +482,7 @@ function importBackupJSON(event) {
     } catch (err) {
       showToast('Could not parse JSON file');
     } finally {
-      event.target.value = '';
+      fileInput.value = '';
     }
   };
   reader.readAsText(file);
@@ -477,20 +494,31 @@ function importBackupJSON(event) {
 function openQuickLogModal() {
   const t0Sel = document.getElementById('ql-team0');
   const t1Sel = document.getElementById('ql-team1');
-  const optionsHtml = appState.teams.map((t, i) => `<option value="${i}">${escapeHtml(t.name)}</option>`).join('');
-  t0Sel.innerHTML = optionsHtml;
-  t1Sel.innerHTML = optionsHtml;
-  t0Sel.value = '0';
-  t1Sel.value = '1';
-  document.getElementById('ql-date').value = new Date().toISOString().slice(0, 10);
-  document.getElementById('ql-overs').value = '10';
-  document.getElementById('ql-t0-runs').value = '';
-  document.getElementById('ql-t0-wkts').value = '3';
-  document.getElementById('ql-t0-ov').value = '';
-  document.getElementById('ql-t1-runs').value = '';
-  document.getElementById('ql-t1-wkts').value = '4';
-  document.getElementById('ql-t1-ov').value = '';
-  document.getElementById('ql-code-input').value = '';
+  if (t0Sel && t1Sel) {
+    const optionsHtml = appState.teams.map((t, i) => `<option value="${i}">${escapeHtml(t.name)}</option>`).join('');
+    t0Sel.innerHTML = optionsHtml;
+    t1Sel.innerHTML = optionsHtml;
+    t0Sel.value = '0';
+    t1Sel.value = '1';
+  }
+  const dateEl = document.getElementById('ql-date');
+  if (dateEl) dateEl.value = new Date().toISOString().slice(0, 10);
+  const ovEl = document.getElementById('ql-overs');
+  if (ovEl) ovEl.value = '10';
+  const t0Runs = document.getElementById('ql-t0-runs');
+  if (t0Runs) t0Runs.value = '';
+  const t0Wkts = document.getElementById('ql-t0-wkts');
+  if (t0Wkts) t0Wkts.value = '3';
+  const t0Ov = document.getElementById('ql-t0-ov');
+  if (t0Ov) t0Ov.value = '';
+  const t1Runs = document.getElementById('ql-t1-runs');
+  if (t1Runs) t1Runs.value = '';
+  const t1Wkts = document.getElementById('ql-t1-wkts');
+  if (t1Wkts) t1Wkts.value = '4';
+  const t1Ov = document.getElementById('ql-t1-ov');
+  if (t1Ov) t1Ov.value = '';
+  const codeEl = document.getElementById('ql-code-input');
+  if (codeEl) codeEl.value = '';
   openModal('modal-quick-log');
 }
 
@@ -695,7 +723,7 @@ function importCodeMatch() {
   }
 
   const parts = raw.split('|').map(s => s.trim());
-  if (parts.length < 4) {
+  if (parts.length < 3) {
     showToast('Format: T0Runs/T0Wkts (T0Ov) vs T1Runs/T1Wkts (T1Ov) | Overs | YYYY-MM-DD');
     return;
   }
@@ -748,24 +776,36 @@ function importCodeMatch() {
 }
 
 function submitQuickLogMatch() {
-  const t0Idx = parseInt(document.getElementById('ql-team0').value, 10);
-  const t1Idx = parseInt(document.getElementById('ql-team1').value, 10);
+  const t0Sel = document.getElementById('ql-team0');
+  const t1Sel = document.getElementById('ql-team1');
+  const t0Idx = t0Sel ? parseInt(t0Sel.value, 10) : 0;
+  const t1Idx = t1Sel ? parseInt(t1Sel.value, 10) : 1;
   if (t0Idx === t1Idx) {
     showToast('Select two different teams');
     return;
   }
 
-  const oversPerInnings = Math.max(1, Math.min(50, parseInt(document.getElementById('ql-overs').value, 10) || 10));
-  const dateVal = document.getElementById('ql-date').value || new Date().toISOString().slice(0, 10);
+  const oversEl = document.getElementById('ql-overs');
+  const oversPerInnings = Math.max(1, Math.min(50, parseInt(oversEl ? oversEl.value : '10', 10) || 10));
+  const dateEl = document.getElementById('ql-date');
+  const dateVal = (dateEl && dateEl.value) ? dateEl.value : new Date().toISOString().slice(0, 10);
   const dateIso = new Date(dateVal + 'T12:00:00').toISOString();
 
-  const t0Runs = Math.max(0, parseInt(document.getElementById('ql-t0-runs').value, 10) || 0);
-  const t0Wkts = Math.max(0, Math.min(10, parseInt(document.getElementById('ql-t0-wkts').value, 10) || 0));
-  const t0Balls = parseOversToLegalBalls(document.getElementById('ql-t0-ov').value, oversPerInnings);
+  const t0RunsEl = document.getElementById('ql-t0-runs') || document.getElementById('ql-inn0-runs');
+  const t0WktsEl = document.getElementById('ql-t0-wkts') || document.getElementById('ql-inn0-wkts');
+  const t0OvEl = document.getElementById('ql-t0-ov') || document.getElementById('ql-inn0-overs');
 
-  const t1Runs = Math.max(0, parseInt(document.getElementById('ql-t1-runs').value, 10) || 0);
-  const t1Wkts = Math.max(0, Math.min(10, parseInt(document.getElementById('ql-t1-wkts').value, 10) || 0));
-  const t1Balls = parseOversToLegalBalls(document.getElementById('ql-t1-ov').value, oversPerInnings);
+  const t1RunsEl = document.getElementById('ql-t1-runs') || document.getElementById('ql-inn1-runs');
+  const t1WktsEl = document.getElementById('ql-t1-wkts') || document.getElementById('ql-inn1-wkts');
+  const t1OvEl = document.getElementById('ql-t1-ov') || document.getElementById('ql-inn1-overs');
+
+  const t0Runs = Math.max(0, parseInt(t0RunsEl ? t0RunsEl.value : '0', 10) || 0);
+  const t0Wkts = Math.max(0, Math.min(10, parseInt(t0WktsEl ? t0WktsEl.value : '0', 10) || 0));
+  const t0Balls = parseOversToLegalBalls(t0OvEl ? t0OvEl.value : '', oversPerInnings);
+
+  const t1Runs = Math.max(0, parseInt(t1RunsEl ? t1RunsEl.value : '0', 10) || 0);
+  const t1Wkts = Math.max(0, Math.min(10, parseInt(t1WktsEl ? t1WktsEl.value : '0', 10) || 0));
+  const t1Balls = parseOversToLegalBalls(t1OvEl ? t1OvEl.value : '', oversPerInnings);
 
   finalizeQuickLogMatch({
     t0Idx, t1Idx, oversPerInnings,
